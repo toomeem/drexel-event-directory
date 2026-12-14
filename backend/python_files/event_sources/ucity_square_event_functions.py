@@ -1,3 +1,4 @@
+import re
 import time
 from datetime import datetime
 
@@ -100,15 +101,30 @@ class UCitySquareEventSource(EventSource):
         soup = BeautifulSoup(response.text, "html.parser")
         now = datetime.now()
 
-        time_str = soup.find("div", class_="tribe-events-schedule")
-        time_str = time_str.text.strip().split("\n")[0].split(" ")
-        month = time_str[0]
-        day = time_str[1]
-        start_time_str = time_str[3] + " " + time_str[4]
-        end_time_str = time_str[6] + " " + time_str[7]
-        year = now.year
-        if datetime.strptime(month, "%B").month < now.month:
-            year += 1
+        time_tag = soup.find("div", class_="tribe-events-schedule")
+        if time_tag is None:
+            raise ValueError("Missing tribe-events-schedule element")
+        schedule_line = time_tag.text.strip().splitlines()[0].strip()
+        match = re.fullmatch(
+            r"(?P<month>[A-Za-z]+)\s+(?P<day>\d{1,2})(?:,?\s*(?P<year>\d{4}))?\s*@\s*"
+            r"(?P<start_time>\d{1,2}:\d{2}\s*[ap]m)\s*-\s*(?P<end_time>\d{1,2}:\d{2}\s*[ap]m)",
+            schedule_line,
+            re.IGNORECASE,
+        )
+        if match is None:
+            raise ValueError(f"Unexpected schedule format: {schedule_line!r}")
+
+        month = match.group("month")
+        day = match.group("day")
+        if match.group("year"):
+            year = int(match.group("year"))
+        else:
+            year = now.year
+            if datetime.strptime(month, "%B").month < now.month:
+                year += 1
+
+        start_time_str = re.sub(r"\s*([ap]m)$", r" \1", match.group("start_time").strip(), flags=re.IGNORECASE)
+        end_time_str = re.sub(r"\s*([ap]m)$", r" \1", match.group("end_time").strip(), flags=re.IGNORECASE)
         format_str = "%Y %B %d %I:%M %p"
         event_fields.start_time = datetime.strptime(f"{year} {month} {day} {start_time_str}", format_str)
         event_fields.end_time = datetime.strptime(f"{year} {month} {day} {end_time_str}", format_str)
