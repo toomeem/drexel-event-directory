@@ -80,15 +80,16 @@ class GetImageS3UrlTests(unittest.TestCase):
                 patch("backend.python_files.image_parsing_functions.download_image", return_value=png_bytes()):
             self.assertFalse(get_image_s3_url(self.url, "bucket")[1])
 
-    def test_cached_image_uses_rules_file_only(self, _upload):
+    def test_cached_image_is_still_downloaded_and_processed(self, _upload):
         with patch("backend.python_files.image_parsing_functions.image_in_s3", return_value=True), \
-                patch("backend.python_files.image_parsing_functions.download_image") as download:
+                patch("backend.python_files.image_parsing_functions.download_image",
+                      return_value=png_bytes()) as download:
             with rules():
                 self.assertFalse(get_image_s3_url(self.url, "bucket")[1])
             with rules(self.url):
                 self.assertTrue(get_image_s3_url(self.url, "bucket")[1])
 
-        download.assert_not_called()
+        download.assert_called()
 
     def test_bucket_image_matches_by_s3_key(self, _upload):
         key = "images/default_images/ai_default.jpg"

@@ -1,6 +1,6 @@
-from io import BytesIO
 import re
 import time
+from io import BytesIO
 
 import PIL
 import boto3
@@ -8,6 +8,7 @@ import requests
 from PIL import Image
 
 from backend.python_files.helper_functions import is_known_ai_image, stable_hash
+from backend.python_files.paths import IMAGES_DIR
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 S3_BASE_PATH = "https://drexel-events-general-bucket-034584778101-us-east-1-an.s3.us-east-1.amazonaws.com/"
@@ -136,16 +137,17 @@ def get_image_s3_url(original_url, bucket_name):
     s3_url = S3_BASE_PATH + s3_file_path
     is_ai_image = is_known_ai_image(source_url, original_url, s3_url, s3_file_path)
 
-    # resized images in s3 have no metadata, so cached images rely on the rules file alone
+    image_data = download_image(original_url)
+    if image_data is None:
+        return None, False
+    resized_image = resize_image(image_data)
+    if resized_image is None:
+        print(f"Error resizing image: {original_url}")
+        return None, False
+    is_ai_image = is_ai_image or has_ai_image_metadata(image_data)
+    IMAGES_DIR.mkdir(parents=True, exist_ok=True)
+    (IMAGES_DIR / f"{stable_hash(original_url)}.jpg").write_bytes(resized_image)
     if not image_in_s3(bucket_name, s3_file_path):
-        image_data = download_image(original_url)
-        if image_data is None:
-            return None, False
-        resized_image = resize_image(image_data)
-        if resized_image is None:
-            print(f"Error resizing image: {original_url}")
-            return None, False
-        is_ai_image = is_ai_image or has_ai_image_metadata(image_data)
         upload_image_to_s3(bucket_name, resized_image, s3_file_path)
 
     return s3_url, is_ai_image
